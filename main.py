@@ -2,29 +2,28 @@ import sys
 import base64
 import subprocess
 import os
+from flask import Flask, request, jsonify
+
+app = Flask(__name__)
 
 def download_and_encode_video(video_id):
     """
     Download a YouTube video using yt-dlp and encode it to base64
     """
     try:
-        # Create a temporary filename for the downloaded video
         output_file = f"{video_id}.mp4"
-        
-        # Download the video using yt-dlp
         url = f"https://www.youtube.com/watch?v={video_id}"
+        
         subprocess.run(
             ["yt-dlp", "-f", "best", "-o", output_file, url],
             check=True,
             capture_output=True
         )
         
-        # Read the video file and encode to base64
         with open(output_file, "rb") as f:
             video_data = f.read()
             encoded_data = base64.b64encode(video_data).decode('utf-8')
         
-        # Clean up the temporary file
         os.remove(output_file)
         
         return encoded_data
@@ -34,11 +33,30 @@ def download_and_encode_video(video_id):
     except Exception as e:
         return f"Error: {e}"
 
+@app.route('/download', methods=['GET', 'POST'])
+def download():
+    """
+    API endpoint to download and encode YouTube video
+    Query parameter: video_id (the v= part of YouTube URL)
+    """
+    video_id = request.args.get('video_id') or request.json.get('video_id') if request.json else None
+    
+    if not video_id:
+        return jsonify({"error": "video_id parameter is required"}), 400
+    
+    result = download_and_encode_video(video_id)
+    
+    if result.startswith("Error"):
+        return jsonify({"error": result}), 500
+    
+    return jsonify({"video_id": video_id, "base64_data": result})
+
+@app.route('/', methods=['GET'])
+def index():
+    """
+    Simple health check endpoint
+    """
+    return jsonify({"status": "ok", "message": "YouTube Video Downloader API is running"})
+
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        print("Usage: python main.py <video_id>")
-        print("Example: python main.py dQw4w9WgXcQ")
-    else:
-        video_id = sys.argv[1]
-        result = download_and_encode_video(video_id)
-        print(result)
+    app.run(host='0.0.0.0', port=8000)
