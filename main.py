@@ -14,11 +14,18 @@ def download_and_encode_video(video_id):
         output_file = f"{video_id}.mp4"
         url = f"https://www.youtube.com/watch?v={video_id}"
         
-        subprocess.run(
+        result = subprocess.run(
             ["yt-dlp", "-f", "best", "-o", output_file, url],
-            check=True,
-            capture_output=True
+            check=False,
+            capture_output=True,
+            text=True
         )
+        
+        if result.returncode != 0:
+            return f"Error downloading video: {result.stderr}"
+        
+        if not os.path.exists(output_file):
+            return f"Error: Output file not created"
         
         with open(output_file, "rb") as f:
             video_data = f.read()
@@ -28,10 +35,8 @@ def download_and_encode_video(video_id):
         
         return encoded_data
     
-    except subprocess.CalledProcessError as e:
-        return f"Error downloading video: {e}"
     except Exception as e:
-        return f"Error: {e}"
+        return f"Error: {str(e)}"
 
 @app.route('/download', methods=['GET', 'POST'])
 def download():
@@ -39,7 +44,9 @@ def download():
     API endpoint to download and encode YouTube video
     Query parameter: video_id (the v= part of YouTube URL)
     """
-    video_id = request.args.get('video_id') or request.json.get('video_id') if request.json else None
+    video_id = request.args.get('video_id')
+    if not video_id and request.is_json:
+        video_id = request.json.get('video_id')
     
     if not video_id:
         return jsonify({"error": "video_id parameter is required"}), 400
